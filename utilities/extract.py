@@ -7,14 +7,16 @@ from datetime import datetime
 import os
 
 class StatementParser:
-    def __init__(self,bank_name,pdf_name):
+    def __init__(self,pdf_name,bank_name='UOB',):
         self.pdf_name = pdf_name
         self.bank_name = bank_name
         if bank_name == 'UOB':
             self.bank_class = self.UOB(pdf_name)
         
-    def parse_page(self,page_n):
+    def parse_table(self,page_n):
         return self.bank_class.parser(page_n)
+    def get_statement_amount(self):
+        return self.bank_class.statement_amount
     def classify(self,description):
         return self.bank_class.classify(description)
     def summary(self,df):
@@ -30,19 +32,37 @@ class StatementParser:
                     3:'State',
                     4:'Amount'
                 }
+            self.statement_month = self.get_statement_month
+        
+        def get_statement_amount(self):
+            statement_amount_area = camelot.read_pdf(self.pdf_name, pages='5',table_areas=['43,680,571,620'],column_tol=6,flavor='stream')[0]
+            return float(statement_amount_area.df.iloc[3,5])
     
+        def get_statement_month(self):
+            statement_month_bb = camelot.read_pdf(self.pdf_name, pages='5',table_areas=['43,740,200,720'],flavor='stream')[0]
+            return statement_month_bb.df.iloc[0,1].split(' ',1)[1]
         def parser(self,page_n):
             if page_n == 5 :
                 tables = camelot.read_pdf(self.pdf_name, pages=str(page_n),table_areas=['43,600,571,60'],flavor='stream',row_tol=10,column_tol=5, strip_text = '\n')
                 df = tables[0].df
                 df = df.iloc[6:,:]
                 df = df.rename(columns=self.col_rename)
+                df['statement_month'] = self.statement_month
+                df = df[df['Amount']!='']
+                if len(df[df['State']!=''])==0:
+                    df['State'] = df['Location']
+                    df['Location'] = ''
                 return df
             else:
                 tables = camelot.read_pdf(self.pdf_name, pages=str(page_n),flavor='stream',row_tol=10,column_tol=7, strip_text = '\n')
                 df = tables[0].df
                 df = df.iloc[2:,:]
                 df = df.rename(columns=self.col_rename)
+                df['statement_month'] = self.statement_month
+                df = df[df['Amount']!='']
+                if len(df[df['State']!=''])==0:
+                    df['State'] = df['Location']
+                    df['Location'] = ''
                 return df
             
         def classify(self,row):
@@ -90,13 +110,13 @@ def get_pdf():
     return os.path.join('statement_file',pdf_files[0]) if pdf_files else pdf_files[0]
 
 
-def main(bank_name,pdf_name,statement_month):
+def main(bank_name,pdf_name):
     stp = StatementParser(bank_name,pdf_name)
     reader = PdfReader(pdf_name)   
     if bank_name == 'UOB':
         df_list = []
         for i in range(5,len(reader.pages)+1): #assuming statement start from page 5
-            df = stp.parse_page(i)
+            df = stp.parse_table(i)
             df_list.append(df)
         df = pd.concat(df_list)
     df = df[df['Date']!='']
@@ -110,14 +130,21 @@ def main(bank_name,pdf_name,statement_month):
     print('Subtotal : ',Total)
     print('Rebate : ',Rebate)
     print('Total : ',round(Total-Rebate,2))
-    processed_df.to_csv(f'summary/Summary {bank_name} {statement_month}{datetime.now().year} Statement.csv',index=False)
+    if Total == stp.get_statement_amount():
+        print('The Parsing is done Correctly')
+    else:
+        print('The Parsing is not done correctly')
+
+    return df
+
+    # processed_df.to_csv(f'summary/Summary {bank_name} {statement_month}{datetime.now().year} Statement.csv',index=False)
 
 
 
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--bank_name", required=False, help="Bank Name for different parsing methods",
-                        default='UOB')
-    parser.add_argument("--statement_month", required=False, help="PDF Name")
-    var = parser.parse_args()
-    main(bank_name=var.bank_name,pdf_name=get_pdf() ,statement_month=var.statement_month if var.statement_month else datetime.now().month)
+# if __name__ == "__main__":
+#     parser = argparse.ArgumentParser()
+#     parser.add_argument("--bank_name", required=False, help="Bank Name for different parsing methods",
+#                         default='UOB')
+#     parser.add_argument("--statement_month", required=False, help="PDF Name")
+#     var = parser.parse_args()
+#     main(bank_name=var.bank_name,pdf_name=get_pdf() ,statement_month=var.statement_month if var.statement_month else datetime.now().month)
