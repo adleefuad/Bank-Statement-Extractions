@@ -16,7 +16,7 @@ class StatementParser:
     def parse_table(self,page_n):
         return self.bank_class.parser(page_n)
     def get_statement_amount(self):
-        return self.bank_class.statement_amount
+        return self.bank_class.get_statement_amount()
     def classify(self,description):
         return self.bank_class.classify(description)
     def summary(self,df):
@@ -36,11 +36,13 @@ class StatementParser:
         
         def get_statement_amount(self):
             statement_amount_area = camelot.read_pdf(self.pdf_name, pages='5',table_areas=['43,680,571,620'],column_tol=6,flavor='stream')[0]
-            return float(statement_amount_area.df.iloc[3,5])
+            statement_amount = statement_amount_area.df.iloc[3,5].replace(',','')
+            return float(statement_amount)
     
         def get_statement_month(self):
             statement_month_bb = camelot.read_pdf(self.pdf_name, pages='5',table_areas=['43,740,200,720'],flavor='stream')[0]
             return statement_month_bb.df.iloc[0,1].split(' ',1)[1]
+        
         def parser(self,page_n):
             if page_n == 5 :
                 tables = camelot.read_pdf(self.pdf_name, pages=str(page_n),table_areas=['43,600,571,60'],flavor='stream',row_tol=10,column_tol=5, strip_text = '\n')
@@ -103,39 +105,39 @@ class StatementParser:
             df['Amount'] = df['Amount'].round(2)
             return df
 
-def get_pdf():
-    files = os.listdir('statement_file')
-    pdf_files = [file for file in files if file.endswith('.pdf')]
-    print(pdf_files)
-    return os.path.join('statement_file',pdf_files[0]) if pdf_files else pdf_files[0]
+# def get_pdf():
+#     files = os.listdir('statement_file')
+#     pdf_files = [file for file in files if file.endswith('.pdf')]
+#     print(pdf_files)
+#     return os.path.join('statement_file',pdf_files[0]) if pdf_files else pdf_files[0]
 
 
-def main(bank_name,pdf_name):
-    stp = StatementParser(bank_name,pdf_name)
-    reader = PdfReader(pdf_name)   
-    if bank_name == 'UOB':
-        df_list = []
-        for i in range(5,len(reader.pages)+1): #assuming statement start from page 5
-            df = stp.parse_table(i)
-            df_list.append(df)
-        df = pd.concat(df_list)
-    df = df[df['Date']!='']
-    # df.to_csv('Extracted_statement_may.csv',index=False)
-    df['Class'] = df.apply(lambda x: stp.classify(x),axis=1)
+# def main(bank_name,pdf_name):
+#     stp = StatementParser(bank_name,pdf_name)
+#     reader = PdfReader(pdf_name)   
+#     if bank_name == 'UOB':
+#         df_list = []
+#         for i in range(5,len(reader.pages)+1): #assuming statement start from page 5
+#             df = stp.parse_table(i)
+#             df_list.append(df)
+#         df = pd.concat(df_list)
+#     df = df[df['Date']!='']
+#     # df.to_csv('Extracted_statement_may.csv',index=False)
+#     df['Class'] = df.apply(lambda x: stp.classify(x),axis=1)
     
-    processed_df = stp.summary(df)
-    print(processed_df)
-    Total = processed_df[processed_df['Class']!='Cash Rebate']['Amount'].sum().round(2)
-    Rebate = processed_df[processed_df['Class']=='Cash Rebate']['Amount'].sum().round(2)
-    print('Subtotal : ',Total)
-    print('Rebate : ',Rebate)
-    print('Total : ',round(Total-Rebate,2))
-    if Total == stp.get_statement_amount():
-        print('The Parsing is done Correctly')
-    else:
-        print('The Parsing is not done correctly')
+#     processed_df = stp.summary(df)
+#     print(processed_df)
+#     Total = processed_df[processed_df['Class']!='Cash Rebate']['Amount'].sum().round(2)
+#     Rebate = processed_df[processed_df['Class']=='Cash Rebate']['Amount'].sum().round(2)
+#     print('Subtotal : ',Total)
+#     print('Rebate : ',Rebate)
+#     print('Total : ',round(Total-Rebate,2))
+#     if Total == stp.get_statement_amount():
+#         print('The Parsing is done Correctly')
+#     else:
+#         print('The Parsing is not done correctly')
 
-    return df
+#     return df
 
     # processed_df.to_csv(f'summary/Summary {bank_name} {statement_month}{datetime.now().year} Statement.csv',index=False)
 
